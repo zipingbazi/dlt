@@ -409,8 +409,6 @@ tickClock();
   const latest = `第 ${d.n} 期 · ${d.d} 开奖 · 前区 ${d.f.map(pad2).join(' ')} · 后区 ${d.b.map(pad2).join(' ')}` + (d.pool ? ` · 奖池 ¥${d.pool}` : '');
   const text =
     `${latest} <span class="gap">///</span>` +
-    `本站号码由浏览器密码学随机数在本地生成，仅供娱乐 <span class="gap">///</span>` +
-    `随机选号与开奖结果无关，请理性购彩 <span class="gap">///</span>` +
     `数据覆盖最近 ${DRAWS.length} 期官方公开开奖记录 <span class="gap">///</span>`;
   $('#tickerInner').innerHTML = `<b>LATEST</b>&nbsp;&nbsp;${text}&nbsp;&nbsp;&nbsp;&nbsp;${text}`;
   $('#statLatest').textContent = d.n;
