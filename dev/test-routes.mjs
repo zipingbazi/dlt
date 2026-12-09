@@ -72,11 +72,12 @@ class FakeBackendError extends Error {
 const db = makeDb();
 const handle = application({ db, BackendError: FakeBackendError });
 
-async function call(path, { method = 'GET', body, token } = {}) {
+async function call(path, { method = 'GET', body, token, xToken } = {}) {
   const headers = {};
   let payload;
   if (body !== undefined) { headers['content-type'] = 'application/json'; payload = JSON.stringify(body); }
   if (token) headers.authorization = `Bearer ${token}`;
+  if (xToken) headers['x-auth-token'] = xToken;
   const request = new Request(`https://site.test/functions/v1/app${path}`, { method, headers, body: payload });
   try {
     const res = await handle({ request, requestId: 'local-test' });
@@ -135,6 +136,14 @@ check('alice wrong password 401', r.status === 401, r);
 
 r = await call('/api/status', { token: aliceToken });
 check('status running', r.status === 200 && r.body.remain_ms > 0 && r.body.remain_ms <= 300000, r);
+
+// custom auth header path (gateway strips Authorization on the live site)
+r = await call('/api/status', { xToken: aliceToken });
+check('status via x-auth-token', r.status === 200 && r.body.role === 'user', r);
+r = await call('/api/admin/users', { xToken: adminToken });
+check('admin list via x-auth-token', r.status === 200 && Array.isArray(r.body.users), r);
+r = await call('/api/admin/users', { xToken: 'f'.repeat(64) });
+check('bogus x-auth-token 401', r.status === 401, r);
 
 // window expiry is server-side and survives re-login
 db.store.tables.daily_usage[0].started_at = new Date(Date.now() - 6 * 60 * 1000).toISOString();

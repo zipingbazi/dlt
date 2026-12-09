@@ -77,7 +77,10 @@ async function api(path, { method = 'GET', body, auth } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const useToken = auth !== undefined ? auth : localStorage.getItem(TOKEN_KEY);
-  if (useToken) headers.Authorization = 'Bearer ' + useToken;
+  if (useToken) {
+    headers.Authorization = 'Bearer ' + useToken;
+    headers['X-Auth-Token'] = useToken;
+  }
   let res;
   try {
     res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin' });

@@ -86,10 +86,19 @@ export function application({ db, BackendError }) {
     return { token, role, expiresAt };
   }
 
-  async function sessionFrom(request) {
+  // Custom header first: the platform gateway may consume Authorization for
+  // its own identity, so the session token also travels in X-Auth-Token.
+  function tokenFrom(request) {
+    const custom = (request.headers.get('x-auth-token') || '').trim();
+    if (/^[0-9a-f]{64}$/.test(custom)) return custom;
     const auth = request.headers.get('authorization') || '';
-    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-    if (!/^[0-9a-f]{64}$/.test(token)) return null;
+    const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    return /^[0-9a-f]{64}$/.test(bearer) ? bearer : '';
+  }
+
+  async function sessionFrom(request) {
+    const token = tokenFrom(request);
+    if (!token) return null;
     const found = rows(await db.from('sessions').select('token,username,role,expires_at').eq('token', token).limit(1));
     if (!found?.length) return null;
     if (new Date(found[0].expires_at).getTime() <= Date.now()) return null;
@@ -158,12 +167,22 @@ export function application({ db, BackendError }) {
     }
 
     if (path === '/api/logout' && method === 'POST') {
-      const auth = request.headers.get('authorization') || '';
-      const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-      if (/^[0-9a-f]{64}$/.test(token)) {
+      const token = tokenFrom(request);
+      if (token) {
         try { await db.from('sessions').delete().eq('token', token); } catch { /* best-effort */ }
       }
       return Response.json({ ok: true });
+    }
+
+    // Presence flags only, for diagnosing which headers survive the gateway.
+    if (path === '/api/debug/headers' && method === 'GET') {
+      const h = request.headers;
+      return Response.json({
+        ok: true,
+        has_authorization: Boolean(h.get('authorization')),
+        has_x_auth_token: Boolean(h.get('x-auth-token')),
+        has_cookie: Boolean(h.get('cookie')),
+      });
     }
 
     if (path === '/api/admin/init' && method === 'POST') {
