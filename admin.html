@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>DLT · 账号管理后台</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .admin-main { position: relative; z-index: 2; width: min(880px, 100%); margin: 26px auto 60px; padding: 0 24px; }
+  .admin-main .panel { animation: none; }
+  .admin-body { padding: 20px 22px 24px; }
+  .a-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .a-field { flex: 1 1 180px; display: flex; flex-direction: column; gap: 7px; font-size: 12px; color: var(--dim); letter-spacing: 1px; }
+  .a-field input {
+    background: rgba(6, 11, 20, 0.8);
+    border: 1px solid rgba(90, 140, 205, 0.25);
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: #e8f4ff;
+    font-size: 14px;
+    font-family: var(--sans);
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .a-field input:focus { border-color: rgba(70, 214, 255, 0.6); box-shadow: 0 0 0 3px rgba(70, 214, 255, 0.12); }
+  .a-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+  .a-msg { min-height: 16px; margin-top: 12px; font-size: 12px; color: #ff8d8d; letter-spacing: 0.5px; }
+  .a-msg.ok { color: #63e6a8; }
+  .a-table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+  .a-table th, .a-table td { text-align: left; padding: 10px; border-bottom: 1px solid rgba(86, 150, 255, 0.12); }
+  .a-table th { font-family: var(--mono); font-size: 10.5px; letter-spacing: 1.5px; color: var(--dim); font-weight: 500; }
+  .a-table td { font-family: var(--sans); color: rgba(215, 230, 250, 0.9); }
+  .a-table td.mono { font-family: var(--mono); font-size: 12px; color: rgba(160, 200, 240, 0.85); }
+  .a-status { font-family: var(--mono); font-size: 11px; padding: 2px 9px; border-radius: 20px; border: 1px solid rgba(99, 230, 168, 0.3); color: #63e6a8; white-space: nowrap; }
+  .a-status.locked { border-color: rgba(255, 122, 122, 0.35); color: #ff8d8d; }
+  .a-status.idle { border-color: rgba(110, 140, 180, 0.3); color: var(--dim); }
+  .a-op { background: none; border: none; color: rgba(143, 226, 255, 0.85); cursor: pointer; font-size: 12px; font-family: var(--sans); padding: 4px 6px; letter-spacing: 0.5px; }
+  .a-op:hover { color: #46d6ff; }
+  .a-op.danger { color: rgba(255, 140, 140, 0.75); }
+  .a-op.danger:hover { color: #ff8d8d; }
+  .a-sub { margin-top: 26px; border-top: 1px dashed rgba(86, 150, 255, 0.15); padding-top: 20px; }
+  .a-sub h3 { font-size: 13px; letter-spacing: 1px; color: rgba(200, 220, 245, 0.9); margin-bottom: 14px; font-weight: 600; }
+  .a-empty { text-align: center; color: var(--dim) !important; padding: 18px 0 !important; }
+  .a-note { margin-top: 12px; font-size: 12px; line-height: 1.8; color: var(--dim); }
+  .a-note b { color: rgba(255, 194, 71, 0.8); font-weight: 600; }
+  @media (max-width: 720px) {
+    .admin-main { padding: 0 14px; }
+    .a-table th:nth-child(3), .a-table td:nth-child(3) { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="glow glow-a"></div>
+<div class="glow glow-b"></div>
+
+<header class="hud-header">
+  <div class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 40 40" fill="none">
+        <path d="M20 3 L34 11.5 V28.5 L20 37 L6 28.5 V11.5 Z" stroke="url(#lg)" stroke-width="1.6"/>
+        <path d="M20 11 L27.8 15.5 V24.5 L20 29 L12.2 24.5 V15.5 Z" stroke="rgba(90,220,255,.55)" stroke-width="1"/>
+        <circle cx="20" cy="20" r="2.6" fill="#46d6ff"/>
+        <defs><linearGradient id="lg" x1="6" y1="3" x2="34" y2="37">
+          <stop stop-color="#46d6ff"/><stop offset="1" stop-color="#8b6cff"/>
+        </linearGradient></defs>
+      </svg>
+    </div>
+    <div class="brand-txt">
+      <h1>DLT<span class="thin">·</span>账号管理</h1>
+      <p>ADMIN CONSOLE <span class="ver">仅管理员</span></p>
+    </div>
+  </div>
+  <div class="hud-status">
+    <span class="dot"></span><span class="on">SECURE</span>
+    <span class="sep"></span>
+    <a class="logout" href="index.html" style="color:var(--dim);font-size:12px;text-decoration:none;">返回选号页</a>
+  </div>
+</header>
+
+<main class="admin-main">
+  <section class="panel" id="noticeCard" hidden>
+    <div class="panel-head">
+      <span class="idx">!</span>
+      <div class="head-txt">
+        <h2>需要云端连接</h2>
+        <p>BACKEND UNAVAILABLE</p>
+      </div>
+    </div>
+    <div class="admin-body">
+      <p class="a-note">账号数据保存在云端数据库中，管理后台只能在已部署云服务的站点上使用。<br>
+      当前打开的是静态预览版（如 GitHub Pages），无法管理账号。请访问 Qoder 云端站点地址后，在其后面加上 <b>/admin.html</b> 进入本页。</p>
+    </div>
+  </section>
+
+  <section class="panel" id="setupCard" hidden>
+    <div class="panel-head">
+      <span class="idx">01</span>
+      <div class="head-txt">
+        <h2>首次使用 · 设置管理员密码</h2>
+        <p>FIRST-RUN ADMIN INITIALIZATION · 只显示这一次</p>
+      </div>
+    </div>
+    <div class="admin-body">
+      <p class="a-note">这是第一次打开管理后台，请先设置你自己的管理员密码（4–64 位）。设置完成后此步骤永久关闭，账号数据开始存到云端。</p>
+      <div class="a-row" style="margin-top:16px;">
+        <label class="a-field">管理员密码<input id="setupPass" type="password" maxlength="64" autocomplete="new-password" placeholder="设置管理员密码"></label>
+        <label class="a-field">确认密码<input id="setupPass2" type="password" maxlength="64" autocomplete="new-password" placeholder="再输入一次"></label>
+      </div>
+      <div class="a-actions"><button class="btn primary" id="setupBtn">设置并进入后台</button></div>
+      <p class="a-msg" id="setupMsg"></p>
+    </div>
+  </section>
+
+  <section class="panel" id="loginCard" hidden>
+    <div class="panel-head">
+      <span class="idx">01</span>
+      <div class="head-txt">
+        <h2>管理员登录</h2>
+        <p>ADMIN SIGN IN</p>
+      </div>
+    </div>
+    <div class="admin-body">
+      <div class="a-row">
+        <label class="a-field">管理员账号<input id="loginUser" value="admin" readonly></label>
+        <label class="a-field">密码<input id="loginPass" type="password" maxlength="64" autocomplete="current-password" placeholder="请输入管理员密码"></label>
+      </div>
+      <div class="a-actions"><button class="btn primary" id="loginBtn">登录</button></div>
+      <p class="a-msg" id="loginMsg"></p>
+    </div>
+  </section>
+
+  <section class="panel" id="panelCard" hidden>
+    <div class="panel-head">
+      <span class="idx">02</span>
+      <div class="head-txt">
+        <h2>账号管理</h2>
+        <p>ADD / RESET / REMOVE · 每个账号每天 5 分钟使用时间（服务器记录）</p>
+      </div>
+      <div class="head-badges"><span class="badge" id="userCount">0 个账号</span></div>
+    </div>
+    <div class="admin-body">
+      <div class="a-row">
+        <label class="a-field">新账号<input id="addUser" maxlength="16" autocomplete="off" placeholder="2–16 位，字母/数字/汉字"></label>
+        <label class="a-field">初始密码<input id="addPass" maxlength="64" autocomplete="new-password" placeholder="4–64 位"></label>
+        <div class="a-actions" style="margin-top:0;align-items:flex-end;">
+          <button class="btn primary" id="addBtn" style="padding:11px 22px;">添加账号</button>
+          <button class="btn ghost" id="refreshBtn" style="padding:11px 18px;">刷新</button>
+        </div>
+      </div>
+      <p class="a-msg" id="panelMsg"></p>
+
+      <table class="a-table">
+        <thead><tr><th>账号</th><th>今日使用</th><th>创建时间</th><th style="text-align:right;">操作</th></tr></thead>
+        <tbody id="userRows"><tr><td colspan="4" class="a-empty">加载中…</td></tr></tbody>
+      </table>
+
+      <div class="a-sub">
+        <h3>管理员密码</h3>
+        <div class="a-row">
+          <label class="a-field">当前密码<input id="oldPass" type="password" maxlength="64" autocomplete="current-password"></label>
+          <label class="a-field">新密码<input id="newPass" type="password" maxlength="64" autocomplete="new-password" placeholder="4–64 位"></label>
+        </div>
+        <div class="a-actions">
+          <button class="btn ghost" id="chpassBtn">修改管理员密码</button>
+          <button class="btn ghost dim" id="logoutBtn">退出登录</button>
+        </div>
+        <p class="a-msg" id="chpassMsg"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast">已保存</div>
+
+<script src="admin.js"></script>
+</body>
+</html>

@@ -55,8 +55,9 @@ async function fingerprint(str) {
   return 'fnv1a:' + h.toString(16).padStart(8, '0');
 }
 
-/* ---------------- whitelist accounts & daily usage window ---------------- */
-// 要加人/换密码：在下面列表里照格式改一行（账号密码为明文，会随网页源码公开）
+/* ---------------- accounts & daily usage window ---------------- */
+// 云端模式：账号存在服务器数据库，管理员在 /admin.html 增删改（推荐）。
+// 回退模式：GitHub Pages 等没有云函数的静态环境，使用下面内置列表。
 const ACCOUNTS = [
   { u: 'friend1', p: 'dlt8888' },
   { u: 'friend2', p: 'dlt8888' },
@@ -64,7 +65,81 @@ const ACCOUNTS = [
 ];
 const USER_KEY = 'dlt_user_v2';
 const ACCESS_KEY = 'dlt_access_v2';
+const TOKEN_KEY = 'dlt_token_v1';
 const WINDOW_MS = 5 * 60 * 1000;
+
+const API_BASE = '/functions/v1/app';
+let cloud = null;        // { name, role } 云端会话
+let cloudDeadline = 0;   // 云端 5 分钟窗口结束时间戳
+let backendDead = false; // 静态环境：云函数不可用
+
+async function api(path, { method = 'GET', body, auth } = {}) {
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const useToken = auth !== undefined ? auth : localStorage.getItem(TOKEN_KEY);
+  if (useToken) headers.Authorization = 'Bearer ' + useToken;
+  let res;
+  try {
+    res = await fetch(API_BASE + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+  } catch (e) {
+    const err = new Error('network_error');
+    err.code = 'network_error';
+    throw err;
+  }
+  if (!res.headers.get('content-type')?.includes('application/json')) {
+    const err = new Error('no_backend');
+    err.code = 'no_backend';
+    throw err;
+  }
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* handled below */ }
+  if (!res.ok) {
+    const err = new Error((data && data.error) || 'request_failed');
+    err.code = (data && data.error) || 'request_failed';
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+async function restoreCloud() {
+  try {
+    await api('/api/health', { auth: null });
+  } catch (e) {
+    backendDead = true;
+    refreshAccountUI();
+    refreshQuotaUI();
+    return;
+  }
+  const tok = localStorage.getItem(TOKEN_KEY);
+  if (!tok) return;
+  try {
+    const r = await api('/api/touch', { method: 'POST' });
+    cloud = { name: r.name, role: r.role };
+    cloudDeadline = r.role === 'user' ? Date.now() + r.remain_ms : 0;
+  } catch (e) {
+    if (e.status === 401) localStorage.removeItem(TOKEN_KEY);
+  }
+  refreshAccountUI();
+  refreshQuotaUI();
+}
+
+setInterval(async () => {
+  if (!cloud) return;
+  try {
+    const r = await api('/api/status');
+    if (r.role === 'user') cloudDeadline = Date.now() + r.remain_ms;
+    refreshQuotaUI();
+  } catch (e) {
+    if (e.status === 401) {
+      localStorage.removeItem(TOKEN_KEY);
+      cloud = null;
+      cloudDeadline = 0;
+      refreshAccountUI();
+      refreshQuotaUI();
+    }
+  }
+}, 30000);
 
 function todayStr() {
   const d = new Date();
@@ -72,6 +147,7 @@ function todayStr() {
 }
 
 function currentUser() {
+  if (cloud) return cloud.name;
   try {
     const o = JSON.parse(localStorage.getItem(USER_KEY));
     if (o && o.name) return o.name;
@@ -89,6 +165,11 @@ function loadAccess() {
 
 function accessState(name) {
   if (!name) return { state: 'guest', remain: 0 };
+  if (cloud && name === cloud.name) {
+    if (cloud.role === 'admin') return { state: 'active', remain: Infinity };
+    const remain = Math.max(0, cloudDeadline - Date.now());
+    return { state: remain > 0 ? 'active' : 'expired', remain };
+  }
   const all = loadAccess();
   let rec = all[name];
   if (!rec || rec.d !== todayStr()) {
@@ -111,6 +192,14 @@ function refreshQuotaUI() {
   const box = $('#quotaBox');
   const hint = $('#quotaHint');
   box.classList.remove('low', 'empty');
+  if (cloud && cloud.role === 'admin') {
+    $('#quotaNum').textContent = '—';
+    $('#quotaMax').textContent = '/ ADMIN';
+    hint.textContent = '管理员账号 · 不受每日时长限制';
+    $('#quotaBar').style.width = '100%';
+    setLockTip(null);
+    return st;
+  }
   if (st.state === 'guest') {
     $('#quotaNum').textContent = '—';
     $('#quotaMax').textContent = '';
@@ -178,10 +267,44 @@ function openAuthModal() {
 }
 function closeAuthModal() { $('#authModal').hidden = true; }
 
-function doLogin() {
+async function doLogin() {
   const u = $('#authUser').value.trim();
   const p = $('#authPass').value;
   const err = $('#authErr');
+  if (!u || !p) { err.textContent = '请输入账号和密码'; return; }
+  if (!backendDead) {
+    $('#authLogin').disabled = true;
+    try {
+      const r = await api('/api/login', { method: 'POST', auth: null, body: { username: u, password: p } });
+      localStorage.setItem(TOKEN_KEY, r.token);
+      localStorage.removeItem(USER_KEY);
+      cloud = { name: r.name, role: r.role };
+      cloudDeadline = r.role === 'user' ? Date.now() + r.remain_ms : 0;
+      closeAuthModal();
+      refreshAccountUI();
+      const st = refreshQuotaUI();
+      showToast(r.role === 'admin' ? '管理员已登录' : st.state === 'active' ? `欢迎回来，${r.name}` : `账号 ${r.name} 今日时间已用完，明天再来`);
+      return;
+    } catch (e) {
+      if (e.code === 'invalid_credentials') { err.textContent = '账号或密码不正确'; return; }
+      if (e.code === 'account_disabled') { err.textContent = '该账号已被停用'; return; }
+      if (e.code === 'admin_not_initialized') { err.textContent = '管理员尚未初始化，请先打开 /admin.html 完成设置'; return; }
+      if (e.code === 'invalid_input') { err.textContent = '账号或密码格式不正确'; return; }
+      if (e.code === 'no_backend') {
+        backendDead = true; // 静态环境，走内置账号回退
+      } else if (e.status === 401) {
+        err.textContent = '账号或密码不正确'; return;
+      } else if (e.status === 403) {
+        err.textContent = '该账号已被停用'; return;
+      } else if (e.code === 'network_error' || e.status === 503) {
+        err.textContent = '云端暂时不可用，请稍后再试'; return;
+      } else {
+        err.textContent = '登录失败，请重试'; return;
+      }
+    } finally {
+      $('#authLogin').disabled = false;
+    }
+  }
   const acc = ACCOUNTS.find((a) => a.u === u && a.p === p);
   if (!acc) { err.textContent = '账号或密码不正确'; return; }
   localStorage.setItem(USER_KEY, JSON.stringify({ name: acc.u }));
@@ -192,6 +315,16 @@ function doLogin() {
 }
 
 function logout() {
+  if (cloud) {
+    api('/api/logout', { method: 'POST' }).catch(() => {});
+    localStorage.removeItem(TOKEN_KEY);
+    cloud = null;
+    cloudDeadline = 0;
+    refreshAccountUI();
+    refreshQuotaUI();
+    showToast('已退出登录');
+    return;
+  }
   localStorage.removeItem(USER_KEY);
   refreshAccountUI();
   refreshQuotaUI();
@@ -575,6 +708,7 @@ buildGrid($('#backGrid'), 12, selB, 'back');
 syncCalc();
 refreshAccountUI();
 refreshQuotaUI();
+restoreCloud();
 
 $('#btnRandom').addEventListener('click', () => generate(1));
 $('#btnRandom5').addEventListener('click', () => generate(5));
