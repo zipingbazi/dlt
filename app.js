@@ -59,9 +59,16 @@ async function fingerprint(str) {
 // 云端模式：账号存在服务器数据库，管理员在 /admin.html 增删改（推荐）。
 // 回退模式：GitHub Pages 等没有云函数的静态环境，使用下面内置列表。
 const ACCOUNTS = [
-  { u: 'friend1', p: 'dlt8888' },
-  { u: 'friend2', p: 'dlt8888' },
-  { u: 'friend3', p: 'dlt8888' },
+  { u: 'dlt1', p: '1234' },
+  { u: 'dlt2', p: '1234' },
+  { u: 'dlt3', p: '1234' },
+  { u: 'dlt4', p: '1234' },
+  { u: 'dlt5', p: '1234' },
+  { u: 'dlt6', p: '1234' },
+  { u: 'dlt7', p: '1234' },
+  { u: 'dlt8', p: '1234' },
+  { u: 'dlt9', p: '1234' },
+  { u: 'dlt10', p: '1234' },
 ];
 const USER_KEY = 'dlt_user_v2';
 const ACCESS_KEY = 'dlt_access_v2';
