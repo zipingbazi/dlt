@@ -512,6 +512,8 @@ main {
   margin-bottom: 8px;
 }
 .recent-hint { color: rgba(110, 140, 180, 0.55); }
+.recent-clear { cursor: pointer; color: rgba(255, 140, 140, 0.7); }
+.recent-clear:hover { color: #ff8d8d; }
 .recent ul { list-style: none; display: flex; flex-direction: column; gap: 5px; max-height: 148px; overflow-y: auto; }
 .recent li {
   display: flex;

@@ -166,6 +166,7 @@ function refreshAccountUI() {
     area.innerHTML = '<button class="btn ghost tiny" id="btnLogin">登录</button>';
     $('#btnLogin').addEventListener('click', openAuthModal);
   }
+  syncRecent();
 }
 
 function openAuthModal() {
@@ -336,7 +337,29 @@ function syncCalc() {
 }
 
 /* ---------------- output ---------------- */
-const recent = [];
+const RECENT_KEY = 'dlt_recent_v1';
+const RECENT_MAX = 50;
+let recent = [];
+
+function loadRecent(name) {
+  if (!name) return [];
+  try {
+    const all = JSON.parse(localStorage.getItem(RECENT_KEY));
+    if (all && Array.isArray(all[name])) return all[name];
+  } catch (e) { /* corrupted -> fresh */ }
+  return [];
+}
+function saveRecent(name, list) {
+  if (!name) return;
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(RECENT_KEY)) || {}; } catch (e) { /* ignore */ }
+  all[name] = list.slice(0, RECENT_MAX);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(all));
+}
+function syncRecent() {
+  recent = loadRecent(currentUser());
+  renderRecent();
+}
 
 function ballHTML(num, zone) {
   return `<span class="ball ${zone}">${pad2(num)}</span>`;
@@ -412,10 +435,17 @@ function showToast(msg) {
 }
 
 function pushRecent(t) {
-  const d = new Date();
-  recent.unshift({ time: `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`, t });
-  if (recent.length > 8) recent.pop();
+  recent.unshift({ ts: Date.now(), t });
+  if (recent.length > RECENT_MAX) recent.length = RECENT_MAX;
+  saveRecent(currentUser(), recent);
   renderRecent();
+}
+
+function recentTimeLabel(ts) {
+  const d = new Date(ts);
+  const day = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  return day === todayStr() ? `${hm}:${pad2(d.getSeconds())}` : `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${hm}`;
 }
 
 function renderRecent() {
@@ -427,7 +457,7 @@ function renderRecent() {
   ul.innerHTML = recent
     .map(
       (r) =>
-        `<li data-text="${ticketText(r.t)}"><span class="t">${r.time}</span><span class="nums"><b>${r.t.f.map(pad2).join(' ')}</b> + <i>${r.t.b.map(pad2).join(' ')}</i></span></li>`
+        `<li data-text="${ticketText(r.t)}"><span class="t">${recentTimeLabel(r.ts)}</span><span class="nums"><b>${r.t.f.map(pad2).join(' ')}</b> + <i>${r.t.b.map(pad2).join(' ')}</i></span></li>`
     )
     .join('');
   ul.querySelectorAll('li').forEach((li) => {
@@ -566,3 +596,12 @@ for (const id of ['#btnRandom', '#btnRandom5']) {
 }
 setInterval(() => { if (currentUser()) refreshQuotaUI(); }, 1000);
 window.addEventListener('scroll', hideTip, { passive: true });
+
+$('#recentClear').addEventListener('click', () => {
+  const name = currentUser();
+  if (!name) { showToast('请登录后使用'); return; }
+  recent = [];
+  saveRecent(name, []);
+  renderRecent();
+  showToast('已清空生成记录');
+});
