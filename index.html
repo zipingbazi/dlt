@@ -88,9 +88,9 @@
         </div>
         <div class="quota" id="quotaBox">
           <div class="quota-line">
-            <span>今日剩余</span>
+            <span>使用权限</span>
             <span class="quota-num" id="quotaNum">—</span>
-            <span class="quota-max" id="quotaMax">/ 20 注</span>
+            <span class="quota-max" id="quotaMax"></span>
             <span class="quota-hint" id="quotaHint"></span>
           </div>
           <div class="quota-bar"><i id="quotaBar"></i></div>
@@ -171,30 +171,30 @@
 <footer>
   <div class="disclaimer">
     <span class="warn-label">DISCLAIMER</span>
-    <p>本站为随机选号娱乐工具，不提供任何彩票销售、代购、投注、兑奖或荐号服务，与彩票发行、销售机构无任何关联。所有号码由浏览器密码学随机数在本地生成，与任何开奖结果无关，不构成中奖承诺；任何所谓的“预测”或“规律”均不具备数学依据。开奖数据来源于中国体育彩票官方公开信息，仅供查询参考。登录为本地账号，账号信息仅保存在当前浏览器，不联网上传。请理性购彩，未满 18 周岁不得购买彩票。</p>
+    <p>本站为随机选号娱乐工具，不提供彩票销售、代购、投注或荐号服务，与彩票发行销售机构无关。号码由浏览器本地随机生成，不构成中奖承诺；开奖数据来自中国体育彩票官方公开信息；账号使用记录仅保存在当前浏览器。请理性购彩，未满 18 周岁不得购买彩票。</p>
   </div>
   <p class="footer-line">DLT RANDOM ENGINE · ALL NUMBERS GENERATED LOCALLY · FOR ENTERTAINMENT ONLY</p>
 </footer>
 
+<div class="tip" id="tip"></div>
 <div class="toast" id="toast">已复制</div>
 
 <div class="modal-mask" id="authModal" hidden>
   <div class="modal">
     <div class="modal-head">
-      <span>本地账号</span>
+      <span>账户登录</span>
       <button class="modal-x" id="authClose" title="关闭">×</button>
     </div>
-    <p class="modal-note">账号与次数记录仅保存在当前浏览器，不联网、不收集任何个人信息；换设备需重新注册。</p>
-    <label>用户名
-      <input id="authUser" maxlength="16" autocomplete="username" placeholder="2–16 位，中文 / 字母 / 数字">
+    <p class="modal-note">仅限已开通账号登录；使用记录仅保存在当前浏览器，不联网、不收集任何个人信息。</p>
+    <label>账号
+      <input id="authUser" maxlength="16" autocomplete="username" placeholder="请输入账号">
     </label>
     <label>密码
-      <input id="authPass" type="password" maxlength="32" autocomplete="current-password" placeholder="至少 4 位">
+      <input id="authPass" type="password" maxlength="32" autocomplete="current-password" placeholder="请输入密码">
     </label>
     <p class="auth-err" id="authErr"></p>
     <div class="modal-actions">
       <button class="btn primary" id="authLogin">登录</button>
-      <button class="btn ghost" id="authRegister">注册新账号</button>
     </div>
   </div>
 </div>

@@ -55,88 +55,115 @@ async function fingerprint(str) {
   return 'fnv1a:' + h.toString(16).padStart(8, '0');
 }
 
-/* ---------------- local accounts & daily quota ---------------- */
-const AUTH_KEY = 'dlt_auth_v1';
-const GUEST_KEY = 'dlt_guest_v1';
-const GUEST_DAILY = 5;
-const USER_DAILY = 20;
+/* ---------------- whitelist accounts & daily usage window ---------------- */
+// 要加人/换密码：在下面列表里照格式改一行（账号密码为明文，会随网页源码公开）
+const ACCOUNTS = [
+  { u: 'friend1', p: 'dlt8888' },
+  { u: 'friend2', p: 'dlt8888' },
+  { u: 'friend3', p: 'dlt8888' },
+];
+const USER_KEY = 'dlt_user_v2';
+const ACCESS_KEY = 'dlt_access_v2';
+const WINDOW_MS = 5 * 60 * 1000;
 
 function todayStr() {
   const d = new Date();
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-function loadStore() {
+function currentUser() {
   try {
-    const s = JSON.parse(localStorage.getItem(AUTH_KEY));
-    if (s && s.users) return s;
+    const o = JSON.parse(localStorage.getItem(USER_KEY));
+    if (o && o.name) return o.name;
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+function loadAccess() {
+  try {
+    const o = JSON.parse(localStorage.getItem(ACCESS_KEY));
+    if (o && typeof o === 'object') return o;
   } catch (e) { /* corrupted -> fresh */ }
-  return { current: null, users: {} };
-}
-function saveStore(s) { localStorage.setItem(AUTH_KEY, JSON.stringify(s)); }
-
-async function hashPass(salt, pass) {
-  const str = 'dlt|' + salt + '|' + pass;
-  if (crypto.subtle) {
-    const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-    return Array.from(new Uint8Array(d)).map((x) => x.toString(16).padStart(2, '0')).join('');
-  }
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return 'fnv:' + h.toString(16) + ':' + str.length;
+  return {};
 }
 
-function quotaCtx() {
-  const s = loadStore();
-  if (s.current && s.users[s.current]) {
-    const u = s.users[s.current];
-    if (!u.quota || u.quota.date !== todayStr()) u.quota = { date: todayStr(), used: 0 };
-    return {
-      limit: USER_DAILY, used: u.quota.used, name: s.current,
-      add(n) {
-        const st = loadStore();
-        const uu = st.users[st.current];
-        if (!uu) return;
-        if (!uu.quota || uu.quota.date !== todayStr()) uu.quota = { date: todayStr(), used: 0 };
-        uu.quota.used += n;
-        saveStore(st);
-      },
-    };
+function accessState(name) {
+  if (!name) return { state: 'guest', remain: 0 };
+  const all = loadAccess();
+  let rec = all[name];
+  if (!rec || rec.d !== todayStr()) {
+    rec = { d: todayStr(), t0: Date.now() };
+    all[name] = rec;
+    localStorage.setItem(ACCESS_KEY, JSON.stringify(all));
   }
-  let g = null;
-  try { g = JSON.parse(localStorage.getItem(GUEST_KEY)); } catch (e) {}
-  if (!g || g.date !== todayStr()) g = { date: todayStr(), used: 0 };
-  return {
-    limit: GUEST_DAILY, used: g.used, name: null,
-    add(n) { localStorage.setItem(GUEST_KEY, JSON.stringify({ date: g.date, used: g.used + n })); },
-  };
+  const remain = WINDOW_MS - (Date.now() - rec.t0);
+  return { state: remain > 0 ? 'active' : 'expired', remain: Math.max(0, remain) };
+}
+
+function fmtMmSs(ms) {
+  const s = Math.ceil(ms / 1000);
+  return `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
 }
 
 function refreshQuotaUI() {
-  const q = quotaCtx();
-  const remain = Math.max(0, q.limit - q.used);
-  $('#quotaNum').textContent = remain;
-  $('#quotaMax').textContent = `/ ${q.limit} 注`;
+  const name = currentUser();
+  const st = accessState(name);
   const box = $('#quotaBox');
-  box.classList.toggle('low', remain > 0 && remain <= Math.ceil(q.limit * 0.25));
-  box.classList.toggle('empty', remain <= 0);
   const hint = $('#quotaHint');
-  if (remain <= 0) hint.textContent = '今日次数已用完，明天 0 点重置';
-  else if (q.name) hint.textContent = `账号 ${q.name} · 每日 ${q.limit} 注`;
-  else hint.textContent = `游客每日 ${q.limit} 注 · 登录后每日 ${USER_DAILY} 注`;
-  $('#quotaBar').style.width = (remain / q.limit) * 100 + '%';
-  $('#btnRandom').disabled = remain <= 0;
-  $('#btnRandom5').disabled = remain <= 0;
+  box.classList.remove('low', 'empty');
+  if (st.state === 'guest') {
+    $('#quotaNum').textContent = '—';
+    $('#quotaMax').textContent = '';
+    hint.textContent = '请登录后使用 · 游客不可生成';
+    box.classList.add('empty');
+    $('#quotaBar').style.width = '0%';
+    setLockTip('请登录后使用');
+    return st;
+  }
+  if (st.state === 'expired') {
+    $('#quotaNum').textContent = '00:00';
+    $('#quotaMax').textContent = '/ 05:00';
+    hint.textContent = `账号 ${name} · 今日时间已用完，明天 0 点恢复`;
+    box.classList.add('empty');
+    $('#quotaBar').style.width = '0%';
+    setLockTip('今日使用时间已用完，明天 0 点恢复');
+    return st;
+  }
+  $('#quotaNum').textContent = fmtMmSs(st.remain);
+  $('#quotaMax').textContent = '/ 05:00';
+  hint.textContent = `账号 ${name} · 每日 5 分钟使用时间`;
+  box.classList.toggle('low', st.remain <= 60000);
+  $('#quotaBar').style.width = (st.remain / WINDOW_MS) * 100 + '%';
+  setLockTip(null);
+  return st;
 }
 
+/* 生成按钮锁定时的悬停提示 */
+function setLockTip(msg) {
+  for (const b of [$('#btnRandom'), $('#btnRandom5')]) {
+    if (msg) b.dataset.locktip = msg;
+    else delete b.dataset.locktip;
+  }
+  if (!msg) hideTip();
+}
+function showTipAt(el, msg) {
+  const t = $('#tip');
+  const r = el.getBoundingClientRect();
+  t.textContent = msg;
+  t.style.left = `${r.left + r.width / 2}px`;
+  t.style.top = `${r.top - 10}px`;
+  t.classList.add('show');
+}
+function hideTip() { $('#tip').classList.remove('show'); }
+
 function refreshAccountUI() {
-  const s = loadStore();
+  const name = currentUser();
   const area = $('#accountArea');
-  if (s.current && s.users[s.current]) {
-    area.innerHTML = `<div class="acc-chip"><span class="acc-avatar">${s.current.slice(0, 1).toUpperCase()}</span><span>${s.current}</span><button class="logout" id="btnLogout">退出</button></div>`;
+  if (name) {
+    area.innerHTML = `<div class="acc-chip"><span class="acc-avatar">${name.slice(0, 1).toUpperCase()}</span><span>${name}</span><button class="logout" id="btnLogout">退出</button></div>`;
     $('#btnLogout').addEventListener('click', logout);
   } else {
-    area.innerHTML = '<button class="btn ghost tiny" id="btnLogin">登录 / 注册</button>';
+    area.innerHTML = '<button class="btn ghost tiny" id="btnLogin">登录</button>';
     $('#btnLogin').addEventListener('click', openAuthModal);
   }
 }
@@ -150,45 +177,21 @@ function openAuthModal() {
 }
 function closeAuthModal() { $('#authModal').hidden = true; }
 
-async function doRegister() {
+function doLogin() {
   const u = $('#authUser').value.trim();
   const p = $('#authPass').value;
   const err = $('#authErr');
-  if (!/^[\w\u4e00-\u9fa5]{2,16}$/.test(u)) { err.textContent = '用户名需 2–16 位中文 / 字母 / 数字 / 下划线'; return; }
-  if (p.length < 4) { err.textContent = '密码至少 4 位'; return; }
-  const s = loadStore();
-  if (s.users[u]) { err.textContent = '该用户名已存在，请直接登录'; return; }
-  const salt = Array.from(crypto.getRandomValues(new Uint8Array(8))).map((x) => x.toString(16).padStart(2, '0')).join('');
-  s.users[u] = { salt, hash: await hashPass(salt, p), quota: { date: todayStr(), used: 0 }, created: Date.now() };
-  s.current = u;
-  saveStore(s);
+  const acc = ACCOUNTS.find((a) => a.u === u && a.p === p);
+  if (!acc) { err.textContent = '账号或密码不正确'; return; }
+  localStorage.setItem(USER_KEY, JSON.stringify({ name: acc.u }));
   closeAuthModal();
   refreshAccountUI();
-  refreshQuotaUI();
-  showToast('注册成功，已登录');
-}
-
-async function doLogin() {
-  const u = $('#authUser').value.trim();
-  const p = $('#authPass').value;
-  const err = $('#authErr');
-  const s = loadStore();
-  const rec = s.users[u];
-  if (!rec) { err.textContent = '用户不存在，请先注册'; return; }
-  const h = await hashPass(rec.salt, p);
-  if (h !== rec.hash) { err.textContent = '密码错误'; return; }
-  s.current = u;
-  saveStore(s);
-  closeAuthModal();
-  refreshAccountUI();
-  refreshQuotaUI();
-  showToast(`欢迎回来，${u}`);
+  const st = refreshQuotaUI();
+  showToast(st.state === 'active' ? `欢迎回来，${acc.u}` : `账号 ${acc.u} 今日时间已用完，明天再来`);
 }
 
 function logout() {
-  const s = loadStore();
-  s.current = null;
-  saveStore(s);
+  localStorage.removeItem(USER_KEY);
   refreshAccountUI();
   refreshQuotaUI();
   showToast('已退出登录');
@@ -436,11 +439,10 @@ let busy = false;
 
 async function generate(count) {
   if (busy) return;
-  const q = quotaCtx();
-  const remain = Math.max(0, q.limit - q.used);
-  if (remain <= 0) { showToast('今日次数已用完，明天再来'); return; }
-  const n = Math.min(count, remain);
-  if (n < count) showToast(`今日仅剩 ${remain} 注，已生成 ${n} 注`);
+  const name = currentUser();
+  if (!name) { showToast('请登录后使用'); openAuthModal(); return; }
+  if (accessState(name).state !== 'active') { showToast('今日使用时间已用完，明天再来'); refreshQuotaUI(); return; }
+  const n = count;
   busy = true;
 
   const t0 = performance.now();
@@ -467,7 +469,6 @@ async function generate(count) {
   tickets.forEach((t) => pushRecent(t));
   applyTicketToGrid(first);
 
-  q.add(n);
   refreshQuotaUI();
 
   busy = false;
@@ -555,6 +556,13 @@ $('#btnClear').addEventListener('click', () => {
 $('#authClose').addEventListener('click', closeAuthModal);
 $('#authModal').addEventListener('click', (e) => { if (e.target === $('#authModal')) closeAuthModal(); });
 $('#authLogin').addEventListener('click', doLogin);
-$('#authRegister').addEventListener('click', doRegister);
 $('#authPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
 $('#authUser').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#authPass').focus(); });
+
+for (const id of ['#btnRandom', '#btnRandom5']) {
+  const b = $(id);
+  b.addEventListener('mouseenter', () => { if (b.dataset.locktip) showTipAt(b, b.dataset.locktip); });
+  b.addEventListener('mouseleave', hideTip);
+}
+setInterval(() => { if (currentUser()) refreshQuotaUI(); }, 1000);
+window.addEventListener('scroll', hideTip, { passive: true });
