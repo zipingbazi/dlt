@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="大乐透随机选号引擎：密码学随机机选、复式注数计算、最近 60 期开奖数据与冷热分布。随机生成，仅供娱乐。">
+<title>DLT · 随机选号引擎 — 大乐透机选工具</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="glow glow-a"></div>
+<div class="glow glow-b"></div>
+
+<header class="hud-header">
+  <div class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 40 40" fill="none">
+        <path d="M20 3 L34 11.5 V28.5 L20 37 L6 28.5 V11.5 Z" stroke="url(#lg)" stroke-width="1.6"/>
+        <path d="M20 11 L27.8 15.5 V24.5 L20 29 L12.2 24.5 V15.5 Z" stroke="rgba(90,220,255,.55)" stroke-width="1"/>
+        <circle cx="20" cy="20" r="2.6" fill="#46d6ff"/>
+        <defs><linearGradient id="lg" x1="6" y1="3" x2="34" y2="37">
+          <stop stop-color="#46d6ff"/><stop offset="1" stop-color="#8b6cff"/>
+        </linearGradient></defs>
+      </svg>
+    </div>
+    <div class="brand-txt">
+      <h1>DLT<span class="thin">·</span>随机选号引擎</h1>
+      <p>SUPER LOTTO RANDOM ENGINE <span class="ver">v1.0</span></p>
+    </div>
+  </div>
+  <div class="hud-account" id="accountArea"></div>
+  <div class="hud-status">
+    <span class="dot"></span><span class="on">SYSTEM ONLINE</span>
+    <span class="sep"></span>
+    <span id="clock">--:--:--</span>
+  </div>
+</header>
+
+<div class="ticker">
+  <span class="ticker-label">LIVE</span>
+  <div class="ticker-body">
+    <div class="ticker-inner" id="tickerInner"></div>
+  </div>
+</div>
+
+<div class="stat-strip">
+  <div class="stat-card">
+    <span class="stat-en">TOTAL COMBINATIONS</span>
+    <span class="stat-num">21,425,712</span>
+    <span class="stat-sub">前区 C(35,5) × 后区 C(12,2)</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-en">JACKPOT ODDS</span>
+    <span class="stat-num">1 / 21,425,712</span>
+    <span class="stat-sub">每注的理论中头奖概率</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-en">DATA WINDOW</span>
+    <span class="stat-num">60 <em>期</em></span>
+    <span class="stat-sub">官方公开开奖数据 · 最新第 <span id="statLatest">26140</span> 期</span>
+  </div>
+</div>
+
+<main>
+  <section class="panel" id="engine">
+    <div class="panel-head">
+      <span class="idx">01</span>
+      <div class="head-txt">
+        <h2>号码引擎</h2>
+        <p>RANDOM PICKER · 前区 5/35 + 后区 2/12 · 复式即时计算</p>
+      </div>
+      <div class="head-badges">
+        <span class="badge">WebCrypto 随机源</span>
+        <span class="badge">本地运行</span>
+      </div>
+    </div>
+
+    <div class="engine-grid">
+      <div class="picker">
+        <div class="field">
+          <div class="field-head"><span class="zone-name front">前区 · 01 – 35</span><span class="cnt" id="fCount">0 / 5</span></div>
+          <div class="num-grid front" id="frontGrid"></div>
+        </div>
+        <div class="field">
+          <div class="field-head"><span class="zone-name back">后区 · 01 – 12</span><span class="cnt back" id="bCount">0 / 2</span></div>
+          <div class="num-grid back" id="backGrid"></div>
+        </div>
+        <div class="quota" id="quotaBox">
+          <div class="quota-line">
+            <span>今日剩余</span>
+            <span class="quota-num" id="quotaNum">—</span>
+            <span class="quota-max" id="quotaMax">/ 20 注</span>
+            <span class="quota-hint" id="quotaHint"></span>
+          </div>
+          <div class="quota-bar"><i id="quotaBar"></i></div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="btnRandom">机选一注</button>
+          <button class="btn ghost" id="btnRandom5">批量生成 ×5</button>
+          <button class="btn ghost dim" id="btnClear">清空</button>
+        </div>
+        <div class="calc-line" id="calcLine">点击号码手动复选，或直接机选 — 复选后自动计算注数与金额</div>
+      </div>
+
+      <div class="monitor">
+        <div class="screen">
+          <i class="ck tl"></i><i class="ck tr"></i><i class="ck bl"></i><i class="ck br"></i>
+          <div class="screen-head">
+            <span>OUTPUT // 生成结果</span>
+            <span class="screen-live"><span class="dot"></span>LIVE</span>
+          </div>
+          <div class="out-rows" id="outRows">
+            <div class="out-placeholder">等待生成 — 点击「机选一注」</div>
+          </div>
+          <div class="meta">
+            <div class="meta-row"><span>ENTROPY</span><code id="mEntropy">crypto.getRandomValues</code></div>
+            <div class="meta-row"><span>LATENCY</span><code id="mLatency">—</code></div>
+            <div class="meta-row"><span>FINGERPRINT</span><code id="mHash">—</code></div>
+            <div class="meta-row"><span>TIMESTAMP</span><code id="mTime">—</code></div>
+          </div>
+          <p class="screen-note">随机生成 · 仅供娱乐 · 与开奖结果无关</p>
+        </div>
+        <div class="recent">
+          <div class="recent-head"><span>本页生成记录</span><span class="recent-hint">点击记录可复制</span></div>
+          <ul id="recentList"><li class="recent-empty">暂无记录</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="history">
+    <div class="panel-head">
+      <span class="idx">02</span>
+      <div class="head-txt">
+        <h2>历史开奖</h2>
+        <p>OFFICIAL DRAW ARCHIVE · 最近 60 期 · 数据来源：中国体育彩票官方公开信息</p>
+      </div>
+      <div class="head-badges"><span class="badge" id="arcBadge">60 RECORDS</span></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>期号</th><th>开奖日期</th><th>前区号码</th><th>后区号码</th><th>一等奖</th><th>奖池</th></tr>
+        </thead>
+        <tbody id="drawRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="stats">
+    <div class="panel-head">
+      <span class="idx">03</span>
+      <div class="head-txt">
+        <h2>冷热分布</h2>
+        <p>FREQUENCY SCAN · 最近 60 期出现次数 · 悬停查看当前遗漏</p>
+      </div>
+    </div>
+    <div class="heat-block">
+      <div class="heat-title"><span class="zone-name front">前区 01 – 35</span><span class="heat-sub" id="heatFrontNote"></span></div>
+      <div class="heat-grid front" id="heatFront"></div>
+    </div>
+    <div class="heat-block">
+      <div class="heat-title"><span class="zone-name back">后区 01 – 12</span><span class="heat-sub" id="heatBackNote"></span></div>
+      <div class="heat-grid back" id="heatBack"></div>
+    </div>
+    <p class="heat-note">历史频率只是对过去数据的统计展示，不影响未来任何一期的开奖概率。</p>
+  </section>
+</main>
+
+<footer>
+  <div class="disclaimer">
+    <span class="warn-label">DISCLAIMER</span>
+    <p>本站为随机选号娱乐工具，不提供任何彩票销售、代购、投注、兑奖或荐号服务，与彩票发行、销售机构无任何关联。所有号码由浏览器密码学随机数在本地生成，与任何开奖结果无关，不构成中奖承诺；任何所谓的“预测”或“规律”均不具备数学依据。开奖数据来源于中国体育彩票官方公开信息，仅供查询参考。登录为本地账号，账号信息仅保存在当前浏览器，不联网上传。请理性购彩，未满 18 周岁不得购买彩票。</p>
+  </div>
+  <p class="footer-line">DLT RANDOM ENGINE · ALL NUMBERS GENERATED LOCALLY · FOR ENTERTAINMENT ONLY</p>
+</footer>
+
+<div class="toast" id="toast">已复制</div>
+
+<div class="modal-mask" id="authModal" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <span>本地账号</span>
+      <button class="modal-x" id="authClose" title="关闭">×</button>
+    </div>
+    <p class="modal-note">账号与次数记录仅保存在当前浏览器，不联网、不收集任何个人信息；换设备需重新注册。</p>
+    <label>用户名
+      <input id="authUser" maxlength="16" autocomplete="username" placeholder="2–16 位，中文 / 字母 / 数字">
+    </label>
+    <label>密码
+      <input id="authPass" type="password" maxlength="32" autocomplete="current-password" placeholder="至少 4 位">
+    </label>
+    <p class="auth-err" id="authErr"></p>
+    <div class="modal-actions">
+      <button class="btn primary" id="authLogin">登录</button>
+      <button class="btn ghost" id="authRegister">注册新账号</button>
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
